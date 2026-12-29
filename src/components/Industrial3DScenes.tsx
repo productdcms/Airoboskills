@@ -4,7 +4,7 @@ import { Environment, RoundedBox, Float, OrbitControls } from '@react-three/drei
 import * as THREE from 'three';
 
 /* ============================================================
-   1. HERO 3D INTERACTIVE PICK-ANYWHERE-STACK ROBOTIC ARM
+   1. HERO 3D INTERACTIVE PICK-CARRY-PLACE ROBOTIC ARM (PC + PHONE)
    ============================================================ */
 interface PropBody {
   pos: THREE.Vector3;
@@ -46,14 +46,21 @@ const INITIAL_PROPS: Array<{
   { pos: [3.6, FLOOR_TOP_Y + 0.21, -0.58], color: '#494E53', accent: true, size: [0.76, 0.42, 0.68] },
 ];
 
-type ArmPhase = 'idle' | 'swoop' | 'grab' | 'carrying' | 'release';
+type ArmPhase = 'idle' | 'swoop' | 'grab' | 'carrying' | 'moveToDrop' | 'release';
+
+interface ArmAction {
+  type: 'pick' | 'drop';
+  index?: number;
+  ndcX?: number;
+  ndcY?: number;
+}
 
 function IndustrialGripperArm({
   pointer,
   actionRef,
 }: {
   pointer: React.MutableRefObject<{ x: number; y: number }>;
-  actionRef: React.MutableRefObject<{ type: 'pick' | 'drop'; index?: number } | null>;
+  actionRef: React.MutableRefObject<ArmAction | null>;
 }) {
   const { viewport } = useThree();
   const rigRef = useRef<THREE.Group>(null);
@@ -65,6 +72,7 @@ function IndustrialGripperArm({
   const phaseTimer = useRef(0);
   const targetIdx = useRef(0);
   const heldIdx = useRef<number | null>(null);
+  const dropGoalRef = useRef({ x: 0, y: 0.4 });
 
   const bodiesRef = useRef<PropBody[]>(
     INITIAL_PROPS.map((p) => ({
@@ -82,9 +90,14 @@ function IndustrialGripperArm({
   const isMobile = viewport.width < 5.8;
   const sceneScale = isMobile ? 0.58 : 1;
 
-  // Convert normalized cursor (-1..1) directly to full viewport world coordinates
+  // Convert normalized cursor/tap (-1..1) directly to full viewport world coordinates
   const halfW = Math.max((viewport.width / sceneScale) / 2 - 0.55, 3.0);
   const halfH = Math.max((viewport.height / sceneScale) / 2, 2.2);
+
+  const ndcToWorld = (ndcX: number, ndcY: number) => ({
+    x: THREE.MathUtils.clamp((ndcX * (viewport.width / 2)) / sceneScale, -halfW, halfW),
+    y: THREE.MathUtils.clamp((ndcY * (viewport.height / 2)) / sceneScale + 0.35, -0.65, halfH + 0.2),
+  });
 
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -103,7 +116,6 @@ function IndustrialGripperArm({
       for (let j = 0; j < bodies.length; j++) {
         if (j === ignoreIdx || heldIdx.current === j) continue;
         const other = bodies[j];
-        // Ignore blocks resting above this one so lower blocks never jump upward
         if (currentY !== undefined && other.pos.y > currentY + 0.05) continue;
         const overlapX = Math.abs(x - other.pos.x) < (size[0] + other.size[0]) * 0.49;
         const overlapZ = Math.abs(z - other.pos.z) < (size[2] + other.size[2]) * 0.49;
@@ -117,7 +129,7 @@ function IndustrialGripperArm({
       return supportY;
     };
 
-    // Process explicit click action (pick EXACT clicked block, or drop held block)
+    // Process explicit click/tap actions
     const pending = actionRef.current;
     if (pending) {
       actionRef.current = null;
@@ -125,29 +137,27 @@ function IndustrialGripperArm({
         targetIdx.current = pending.index;
         phaseRef.current = 'swoop';
         phaseTimer.current = 0;
-      } else if (phaseRef.current === 'carrying' && heldIdx.current !== null) {
-        const b = bodies[heldIdx.current];
-        b.vel.set(0, -0.35, 0);
-        b.angVel.set(0, 0, 0);
-        b.rot.set(0, 0, 0);
-        heldIdx.current = null;
-        phaseRef.current = 'release';
+      } else if (pending.type === 'drop' && phaseRef.current === 'carrying' && heldIdx.current !== null) {
+        // Use the EXACT second click/tap coordinates (works identically on phone touch AND PC mouse!)
+        const tx = pending.ndcX ?? pointer.current.x;
+        const ty = pending.ndcY ?? pointer.current.y;
+        const worldGoal = ndcToWorld(tx, ty);
+        dropGoalRef.current = worldGoal;
+        pointer.current = { x: tx, y: ty };
+        phaseRef.current = 'moveToDrop';
         phaseTimer.current = 0;
       }
     }
 
     phaseTimer.current += delta;
 
-    // Cursor position in full-screen world space (moves EVERYWHERE across the hero!)
-    const cursorX = THREE.MathUtils.clamp((pointer.current.x * (viewport.width / 2)) / sceneScale, -halfW, halfW);
-    const cursorY = THREE.MathUtils.clamp((pointer.current.y * (viewport.height / 2)) / sceneScale + 0.35, -0.65, halfH + 0.2);
+    const cursor = ndcToWorld(pointer.current.x, pointer.current.y);
 
-    // Default idle rig pose smoothly tracks cursor across the entire hero
-    let goalX = cursorX;
-    let goalY = cursorY + Math.sin(t * 1.1) * 0.06;
+    // Default idle pose follows cursor/finger
+    let goalX = cursor.x;
+    let goalY = cursor.y + Math.sin(t * 1.1) * 0.06;
     let goalZ = 0.25;
     let goalRotY = THREE.MathUtils.clamp(pointer.current.x * 0.22, -0.25, 0.25);
-    let goalRotZ = 0;
     let jawOpen = 0.34 + Math.sin(t * 1.3) * 0.03;
 
     const targetBody = bodies[targetIdx.current];
@@ -158,7 +168,7 @@ function IndustrialGripperArm({
       goalZ = targetBody.pos.z;
       goalRotY = 0;
       jawOpen = 0.44;
-      if (phaseTimer.current > 0.38) {
+      if (phaseTimer.current > 0.36) {
         phaseRef.current = 'grab';
         phaseTimer.current = 0;
       }
@@ -176,24 +186,50 @@ function IndustrialGripperArm({
         phaseTimer.current = 0;
       }
     } else if (phaseRef.current === 'carrying') {
-      // Carry block anywhere across the entire screen while clamping above blocks underneath
-      goalX = cursorX;
+      goalX = cursor.x;
       goalZ = 0.25;
       const carriedBody = heldIdx.current !== null ? bodies[heldIdx.current] : null;
       if (carriedBody && heldIdx.current !== null) {
         const minCenterY = getSupportCenterY(goalX, goalZ, carriedBody.size, heldIdx.current);
-        goalY = Math.max(cursorY, minCenterY + 0.88);
+        goalY = Math.max(cursor.y, minCenterY + 0.88);
       } else {
-        goalY = cursorY;
+        goalY = cursor.y;
+      }
+      goalRotY = 0;
+      jawOpen = 0.06;
+    } else if (phaseRef.current === 'moveToDrop') {
+      // Carry the block smoothly directly to the exact 2nd-click/tap location before opening jaws!
+      goalX = dropGoalRef.current.x;
+      goalZ = 0.25;
+      const carriedBody = heldIdx.current !== null ? bodies[heldIdx.current] : null;
+      if (carriedBody && heldIdx.current !== null) {
+        const minCenterY = getSupportCenterY(goalX, goalZ, carriedBody.size, heldIdx.current);
+        goalY = Math.max(dropGoalRef.current.y, minCenterY + 0.88);
+        if (
+          rigRef.current &&
+          (Math.abs(rigRef.current.position.x - goalX) < 0.09 || phaseTimer.current > 0.55)
+        ) {
+          // Arrived at the exact spot — release cleanly straight down!
+          rigRef.current.position.x = goalX;
+          carriedBody.pos.set(goalX, Math.max(rigRef.current.position.y - 0.88, minCenterY), 0.25);
+          carriedBody.vel.set(0, -0.35, 0);
+          carriedBody.angVel.set(0, 0, 0);
+          carriedBody.rot.set(0, 0, 0);
+          heldIdx.current = null;
+          phaseRef.current = 'release';
+          phaseTimer.current = 0;
+        }
+      } else {
+        phaseRef.current = 'idle';
       }
       goalRotY = 0;
       jawOpen = 0.06;
     } else if (phaseRef.current === 'release') {
-      goalX = cursorX;
-      goalY = cursorY + 0.4;
+      goalX = dropGoalRef.current.x;
+      goalY = dropGoalRef.current.y + 0.48;
       goalZ = 0.25;
       jawOpen = 0.46;
-      if (phaseTimer.current > 0.35) {
+      if (phaseTimer.current > 0.34) {
         phaseRef.current = 'idle';
         phaseTimer.current = 0;
       }
@@ -201,12 +237,18 @@ function IndustrialGripperArm({
 
     // Move gripper rig smoothly
     if (rigRef.current) {
-      const speed = phaseRef.current === 'carrying' ? 14 : phaseRef.current === 'swoop' ? 10 : 8;
+      const speed =
+        phaseRef.current === 'moveToDrop'
+          ? 16
+          : phaseRef.current === 'carrying'
+          ? 14
+          : phaseRef.current === 'swoop'
+          ? 10
+          : 8;
       rigRef.current.position.x = THREE.MathUtils.lerp(rigRef.current.position.x, goalX, delta * speed);
       rigRef.current.position.y = THREE.MathUtils.lerp(rigRef.current.position.y, goalY, delta * speed);
       rigRef.current.position.z = THREE.MathUtils.lerp(rigRef.current.position.z, goalZ, delta * speed);
       rigRef.current.rotation.y = THREE.MathUtils.lerp(rigRef.current.rotation.y, goalRotY, delta * speed);
-      rigRef.current.rotation.z = THREE.MathUtils.lerp(rigRef.current.rotation.z, goalRotZ, delta * speed);
     }
 
     if (jawLeftRef.current && jawRightRef.current) {
@@ -214,7 +256,7 @@ function IndustrialGripperArm({
       jawRightRef.current.rotation.z = THREE.MathUtils.lerp(jawRightRef.current.rotation.z, -jawOpen, delta * 14);
     }
 
-    // Update block physics & prevent any interpenetration
+    // Physics update with non-penetrating vertical stacking
     const gravity = -11;
 
     for (let i = 0; i < bodies.length; i++) {
@@ -312,11 +354,11 @@ function IndustrialGripperArm({
 
       {/* Full-Width Matte Dark Ground Platform Strip */}
       <mesh position={[0, FLOOR_TOP_Y - 0.04, -0.15]} receiveShadow>
-        <boxGeometry args={[Math.max(viewport.width * 1.2, 12), 0.08, 2.6]} />
+        <boxGeometry args={[Math.max((viewport.width / sceneScale) * 1.2, 12), 0.08, 2.6]} />
         <meshStandardMaterial color="#3A3D3F" roughness={0.78} metalness={0.2} />
       </mesh>
 
-      {/* 9 Individually Clickable & Stackable Hardware Blocks */}
+      {/* 18 Individually Clickable & Stackable Hardware Blocks */}
       {INITIAL_PROPS.map((prop, i) => (
         <group
           key={i}
@@ -327,7 +369,13 @@ function IndustrialGripperArm({
           onClick={(e) => {
             e.stopPropagation();
             if (phaseRef.current === 'carrying') {
-              actionRef.current = { type: 'drop' };
+              // Drop right onto the exact X/Y of the clicked block!
+              const other = bodiesRef.current[i];
+              actionRef.current = {
+                type: 'drop',
+                ndcX: (other.pos.x * sceneScale) / (viewport.width / 2),
+                ndcY: ((other.pos.y + 1.05 - 0.35) * sceneScale) / (viewport.height / 2),
+              };
             } else if (phaseRef.current === 'idle') {
               actionRef.current = { type: 'pick', index: i };
             }
@@ -364,18 +412,29 @@ function IndustrialGripperArm({
 
 export function IndustrialHeroArmScene() {
   const pointer = useRef({ x: 0, y: 0 });
-  const actionRef = useRef<{ type: 'pick' | 'drop'; index?: number } | null>(null);
+  const actionRef = useRef<ArmAction | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  const updatePointerFromClient = (clientX: number, clientY: number) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return { x: pointer.current.x, y: pointer.current.y };
+    const x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const y = -(((clientY - rect.top) / rect.height) * 2 - 1);
+    pointer.current = { x, y };
+    return { x, y };
+  };
 
   return (
     <div
+      ref={wrapRef}
       className="ind-hero-canvas-wrap"
-      title="Click any block to pick that exact block, move anywhere to carry it, and click again to place or stack it!"
-      onMouseMove={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        pointer.current = {
-          x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          y: -(((e.clientY - rect.top) / rect.height) * 2 - 1),
-        };
+      title="Click any block to pick that exact block, move or tap where you want it, and click/tap again to place it!"
+      onPointerMove={(e) => {
+        updatePointerFromClient(e.clientX, e.clientY);
+      }}
+      onPointerDown={(e) => {
+        // Update pointer immediately on touch/click BEFORE R3F processes onPointerMissed
+        updatePointerFromClient(e.clientX, e.clientY);
       }}
       onMouseLeave={() => {
         pointer.current = { x: 0, y: 0 };
@@ -384,9 +443,10 @@ export function IndustrialHeroArmScene() {
       <Canvas
         camera={{ position: [0, 0.25, 6.4], fov: 42 }}
         dpr={[1, 2]}
-        onPointerMissed={() => {
-          // Clicking empty space drops the currently held block without cancelling a block pick!
-          actionRef.current = { type: 'drop' };
+        onPointerMissed={(e) => {
+          const ev = e as MouseEvent;
+          const pt = updatePointerFromClient(ev.clientX, ev.clientY);
+          actionRef.current = { type: 'drop', ndcX: pt.x, ndcY: pt.y };
         }}
       >
         <ambientLight intensity={0.68} />
