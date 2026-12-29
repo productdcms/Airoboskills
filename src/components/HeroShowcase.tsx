@@ -65,7 +65,7 @@ export default function HeroShowcase() {
 
       {/* Bottom Technical Coordinate Strip */}
       <div className="ind-hero-bottom container">
-        <span className="ind-hero-scroll">↓ Scroll to explore</span>
+        <span className="ind-hero-scroll">↓ Click to pick up • Move cursor • Click again to drop</span>
         <span className="ind-hero-coords">AI / ROBOTICS / IOT / DRONES</span>
       </div>
     </section>

@@ -175,10 +175,7 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [mode, setModeState] = useState<ThemeMode>(() => {
-    const saved = localStorage.getItem('airobo_mode') as ThemeMode;
-    return saved === 'dark' ? 'dark' : 'light';
-  });
+  const [mode, setModeState] = useState<ThemeMode>('light');
 
   const [currentTheme, setCurrentTheme] = useState<ThemeId>(() => {
     const saved = localStorage.getItem('airobo_theme') as ThemeId;
@@ -254,11 +251,11 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, [currentBg]);
 
   const toggleMode = () => {
-    setModeState(prev => (prev === 'light' ? 'dark' : 'light'));
+    setModeState('light');
   };
 
-  const setMode = (newMode: ThemeMode) => {
-    setModeState(newMode);
+  const setMode = () => {
+    setModeState('light');
   };
 
   const setTheme = (themeId: ThemeId) => {
