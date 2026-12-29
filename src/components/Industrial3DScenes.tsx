@@ -78,9 +78,13 @@ function IndustrialGripperArm({
     }))
   );
 
+  // Scale down scene neatly on narrow portrait phones so blocks fit cleanly in frame
+  const isMobile = viewport.width < 5.8;
+  const sceneScale = isMobile ? 0.58 : 1;
+
   // Convert normalized cursor (-1..1) directly to full viewport world coordinates
-  const halfW = Math.max(viewport.width / 2 - 0.55, 3.0);
-  const halfH = Math.max(viewport.height / 2, 2.2);
+  const halfW = Math.max((viewport.width / sceneScale) / 2 - 0.55, 3.0);
+  const halfH = Math.max((viewport.height / sceneScale) / 2, 2.2);
 
   useFrame((state, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
@@ -135,8 +139,8 @@ function IndustrialGripperArm({
     phaseTimer.current += delta;
 
     // Cursor position in full-screen world space (moves EVERYWHERE across the hero!)
-    const cursorX = THREE.MathUtils.clamp(pointer.current.x * (viewport.width / 2), -halfW, halfW);
-    const cursorY = THREE.MathUtils.clamp(pointer.current.y * halfH + 0.35, -0.65, halfH + 0.2);
+    const cursorX = THREE.MathUtils.clamp((pointer.current.x * (viewport.width / 2)) / sceneScale, -halfW, halfW);
+    const cursorY = THREE.MathUtils.clamp((pointer.current.y * (viewport.height / 2)) / sceneScale + 0.35, -0.65, halfH + 0.2);
 
     // Default idle rig pose smoothly tracks cursor across the entire hero
     let goalX = cursorX;
@@ -259,7 +263,7 @@ function IndustrialGripperArm({
   const orange = '#FF5511';
 
   return (
-    <group>
+    <group scale={sceneScale}>
       {/* Suspended Robotic Gripper Assembly */}
       <group ref={rigRef} position={[0, 0.72, 0.25]}>
         <mesh position={[0, 3.2, 0]}>

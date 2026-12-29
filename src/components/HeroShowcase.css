@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding-top: 64px;
+  padding-top: 72px;
 }
 
 .ind-hero-grid-bg {
@@ -33,6 +33,7 @@
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: manipulation;
 }
 
 .ind-hero-canvas-wrap:active {
@@ -60,7 +61,7 @@
 
 .ind-hero-title {
   font-family: var(--font-display);
-  font-size: clamp(3rem, 5.4vw, 5.1rem);
+  font-size: clamp(2.8rem, 5.4vw, 5.1rem);
   font-weight: 500;
   line-height: 1.02;
   letter-spacing: -0.025em;
@@ -159,13 +160,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 1.5rem;
-  padding-top: 1.15rem;
+  padding-bottom: 1.35rem;
+  padding-top: 1rem;
   border-top: 1px solid rgba(255, 255, 255, 0.16);
   font-family: var(--font-mono);
   font-size: 0.78rem;
   letter-spacing: 0.1em;
-  color: rgba(255, 255, 255, 0.78);
+  color: rgba(255, 255, 255, 0.88);
   text-transform: uppercase;
   width: 100%;
   max-width: 100%;
@@ -178,12 +179,74 @@
   .ind-hero-meta-block {
     margin-left: 0;
   }
-  .ind-hero-inner {
-    padding-top: 3.5rem;
-  }
 }
 
-@media (max-width: 600px) {
+/* ============================================================
+   MOBILE OPTIMIZATION — Stack text cleanly above 3D stage
+   so text NEVER overlaps the robotic arm or blocks!
+   ============================================================ */
+@media (max-width: 768px) {
+  .ind-hero {
+    min-height: auto;
+    padding-top: 64px;
+    justify-content: flex-start;
+  }
+
+  .ind-hero-inner {
+    order: 1;
+    flex: none;
+    padding-top: 2rem;
+    padding-bottom: 1.5rem;
+    background: linear-gradient(180deg, rgba(64, 67, 66, 0.92) 0%, rgba(92, 95, 94, 0.45) 100%);
+    pointer-events: auto;
+  }
+
+  .ind-hero-left {
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .ind-hero-title {
+    font-size: clamp(2.1rem, 10.5vw, 2.75rem);
+    margin-bottom: 1.15rem;
+    line-height: 1.04;
+  }
+
+  .ind-hero-meta-block {
+    max-width: 100%;
+    margin-left: 0;
+    gap: 0.8rem;
+  }
+
+  .ind-hero-desc {
+    font-size: 0.94rem;
+    line-height: 1.52;
+  }
+
+  /* Give the 3D arm & blocks their own dedicated unobstructed band below text */
+  .ind-hero-3d-layer {
+    position: relative;
+    inset: auto;
+    order: 2;
+    width: 100%;
+    height: 360px;
+    background: rgba(54, 57, 56, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .ind-hero-bottom {
+    order: 3;
+    background: #141516;
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    justify-content: center;
+    text-align: center;
+  }
+
   .ind-hero-coords {
     display: none;
   }
